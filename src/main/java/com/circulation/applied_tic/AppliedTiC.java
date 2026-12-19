@@ -18,7 +18,7 @@ import cpw.mods.fml.common.event.FMLServerStoppedEvent;
     version = Tags.VERSION,
     name = "Applied TiC",
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "required-after:TConstruct;required-after:appliedenergistics2")
+    dependencies = "required-after:gtnhlib@[0.11.54,);required-after:TConstruct;required-after:appliedenergistics2")
 public class AppliedTiC {
 
     public static final String MODID = "applied_tic";

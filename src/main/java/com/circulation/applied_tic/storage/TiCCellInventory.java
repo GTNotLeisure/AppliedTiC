@@ -254,7 +254,7 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
         long slots = typeLimit - getStoredItemTypes();
         // Each new type needs its index and at least one item, even in a partially occupied byte.
         long byStorage = space / (1L + stats.bytesPerType() * (long) stats.itemsPerByte());
-        return Math.max(0, Math.min(getRemainingItemCount(), Math.min(slots, byStorage)));
+        return Math.clamp(Math.min(slots, byStorage), 0L, getRemainingItemCount());
     }
 
     @Override

@@ -49,6 +49,7 @@ public class ClientProxy extends CommonProxy {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void keepCellTooltip(ItemTooltipEvent event) {
+        if (event.itemStack == null) return;
         var item = event.itemStack.getItem();
         if (item == ItemRegistry.itemCell || item == ItemRegistry.part) {
             // TiC Tooltips otherwise replaces the storage summary with mining stats on Ctrl.

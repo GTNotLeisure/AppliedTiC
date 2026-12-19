@@ -43,7 +43,7 @@ public class IguanaExperience implements ObjLongConsumer<ItemStack> {
         // Iguana scales the XP target with mining speed, even for non-mining tools.
         int speed = TConstructRegistry.getMaterial(tag.getInteger("Head"))
             .toolSpeed();
-        xp *= Math.max(1, (speed + 1599L) / 1600L);
+        xp *= Math.max(1L, Math.ceilDiv(speed, 1600L));
 
         var actor = player.get();
         if (actor == null || actor.worldObj != world) {

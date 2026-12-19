@@ -29,7 +29,7 @@ public class CommonProxy {
         CellRecipes.registerPatterns();
         CellRecipes.registerComponents();
         ObjLongConsumer<ItemStack> experience = Loader.isModLoaded("IguanaTweaksTConstruct") ? new IguanaExperience()
-            : (stack, inserted) -> {};
+            : (_, _) -> {};
         AEApi.instance()
             .registries()
             .cell()

@@ -280,9 +280,9 @@ public class TiCStorageCell extends ToolCore implements IStorageCell, ICellRestr
 
     private CellRestrictionData limits(ItemStack stack, int types, long amount) {
         var stats = CellStats.of(stack);
-        int limit = Math.max(0, Math.min(types, stats.types()));
+        int limit = Math.clamp(types, 0, stats.types());
         long capacity = stats.capacity(limit == 0 ? stats.types() : limit);
-        return new CellRestrictionData((byte) limit, Math.max(0, Math.min(amount, capacity)));
+        return new CellRestrictionData((byte) limit, Math.clamp(amount, 0L, capacity));
     }
 
     @Override

@@ -57,7 +57,7 @@ public class CellModifier extends ItemModifier {
     public record Upgrade(String key, int limit) {
 
         public int level(NBTTagCompound tag) {
-            return Math.min(limit, Math.max(0, tag.getInteger(key)));
+            return Math.clamp(tag.getInteger(key), 0, limit);
         }
 
         private void register(IItemDefinition processor, IItemDefinition ingredient) {

@@ -48,7 +48,9 @@ public class StorageHandler {
 
     @SubscribeEvent
     public void onCrafted(ToolCraftedEvent event) {
-        if (event.tool != null && event.tool.getItem() instanceof TiCStorageCell && !event.player.worldObj.isRemote) {
+        if (event.tool != null && event.tool.getItem() instanceof TiCStorageCell
+            && event.player != null
+            && !event.player.worldObj.isRemote) {
             identify(event.tool);
         }
     }

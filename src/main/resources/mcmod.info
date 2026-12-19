@@ -3,7 +3,7 @@
   "modList": [{
     "modid": "${modId}",
     "name": "${modName}",
-    "description": "Build ME item storage cells from Tinkers' Construct parts and AE2 components. 使用匠魂部件和 AE2 存储组件组装 ME 物品存储元件。",
+    "description": "Build Applied Energistics 2 item storage cells from Tinkers' Construct parts.",
     "version": "${modVersion}",
     "mcversion": "${minecraftVersion}",
     "url": "https://github.com/Circulate233/AppliedTiC",

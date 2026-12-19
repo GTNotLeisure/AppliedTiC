@@ -93,7 +93,7 @@ public class CellRecipes {
     private static void registerPart(StoragePart output, int meta, boolean restricted) {
         IntPredicate canShape = restricted
             ? IguanaMaterials.inherit(new ItemStack(TinkerTools.woodPattern, 1, 2), new ItemStack(pattern, 1, meta))
-            : id -> true;
+            : _ -> true;
         for (int id : TConstructRegistry.toolMaterials.keySet()) {
             if (canShape.test(id) && TConstructRegistry.getPartMapping(TinkerTools.woodPattern, 2, id) != null) {
                 TConstructRegistry.addPartMapping(pattern, meta, id, output.registerMaterial(id));
@@ -105,7 +105,7 @@ public class CellRecipes {
         var mold = new ItemStack(cast, 1, meta);
         IntPredicate canCast = restricted
             ? IguanaMaterials.inherit(new ItemStack(TinkerSmeltery.metalPattern, 1, 2), mold)
-            : id -> true;
+            : _ -> true;
         TinkerSmeltery
             .addMetalPatternCastingTableRecipe(table, mold, new ItemStack(output, 1, OreDictionary.WILDCARD_VALUE), 50);
 

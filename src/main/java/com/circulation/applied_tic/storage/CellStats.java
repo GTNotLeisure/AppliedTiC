@@ -51,7 +51,7 @@ public record CellStats(long bytes, int types, int bytesPerType, int itemsPerByt
         long bytes = (long) baseBytes * component.multiplier();
         int levels = Math.max(0, head.harvestLevel()) + Math.max(0, handle.harvestLevel());
         int types = Math.min(MAX_TYPES, 27 + 3 * levels);
-        int perType = (int) ((bytes * (8 - INDEXING.level(tag)) + 1023) / 1024);
+        int perType = (int) Math.ceilDiv(bytes * (8 - INDEXING.level(tag)), 1024L);
         int perByte = 8 + COMPRESSION.level(tag);
 
         // Stock AE2 draws 0.5 AE/t at 8,128 items and another 0.5 for each fourfold capacity increase.
@@ -68,7 +68,7 @@ public record CellStats(long bytes, int types, int bytesPerType, int itemsPerByt
     }
 
     public long usedBytes(long items, long storedTypes) {
-        return storedTypes * bytesPerType + items / itemsPerByte + (items % itemsPerByte == 0 ? 0 : 1);
+        return storedTypes * bytesPerType + Math.ceilDiv(items, itemsPerByte);
     }
 
     public long capacity(long storedTypes) {
