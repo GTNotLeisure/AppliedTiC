@@ -1,49 +1,58 @@
 package com.circulation.applied_tic.proxy;
 
-import net.minecraft.util.StatCollector;
+import static com.circulation.applied_tic.items.TiCPattern.COMPONENT;
+import static com.circulation.applied_tic.items.TiCPattern.FIRST_STENCIL;
+import static com.circulation.applied_tic.items.TiCPattern.HOUSING;
+
 import net.minecraftforge.client.MinecraftForgeClient;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 
 import com.circulation.applied_tic.AppliedTiC;
 import com.circulation.applied_tic.registry.ItemRegistry;
 
-import cpw.mods.fml.common.event.FMLInitializationEvent;
-import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.eventhandler.Event;
+import cpw.mods.fml.common.eventhandler.EventPriority;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import tconstruct.client.FlexibleToolRenderer;
 import tconstruct.library.client.TConstructClientRegistry;
 
-public final class ClientProxy extends CommonProxy {
+public class ClientProxy extends CommonProxy {
+
+    public static final String ICONS = "textures/gui/icons.png";
 
     @Override
     public void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
-        FlexibleToolRenderer renderer = new FlexibleToolRenderer();
-        MinecraftForgeClient.registerItemRenderer(ItemRegistry.itemCell, renderer);
+        MinecraftForgeClient.registerItemRenderer(ItemRegistry.itemCell, new FlexibleToolRenderer());
+        MinecraftForge.EVENT_BUS.register(this);
     }
 
     @Override
-    public void init(FMLInitializationEvent event) {
-        super.init(event);
-    }
-
-    @Override
-    public void postInit(FMLPostInitializationEvent event) {
-        super.postInit(event);
-        /*
-         * xButton与yButton 以256x256贴图左上角作为原点，18x18切分一次，x和y从左到右从上到下对应位置，从0开始
-         * 数组同理，4个按钮对应0123位置，分别为X和Y数组，皆为13时认为这个格子不被需要从而放置在左边
-         * 为什么4个按钮的纹理固定使用匠魂自己的？
-         * slotType为格子排布方法 ToolForgeGui#setSlotType
-         */
+    public void loadComplete() {
+        super.loadComplete();
+        for (int meta = HOUSING; meta <= COMPONENT; meta++) {
+            TConstructClientRegistry.addStencilButton(meta + 1, 0, FIRST_STENCIL + meta, AppliedTiC.MODID, ICONS);
+        }
         TConstructClientRegistry.addTierTwoButton(
-            4,
+            7,
             0,
             0,
-            new int[] { 1, 2, 3, 4 },
-            new int[] { 0, 0, 0, 0 },
-            StatCollector.translateToLocal("tool.ticstoragecell"),
-            StatCollector.translateToLocal("tool.ticstoragecell.desc"),
+            new int[] { 1, 2, 3, 13 },
+            new int[] { 0, 0, 0, 13 },
+            "tool.ticstoragecell",
+            "tool.ticstoragecell.desc",
             AppliedTiC.MODID,
-            "textures/gui/icons.png");
+            ICONS);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void keepCellTooltip(ItemTooltipEvent event) {
+        var item = event.itemStack.getItem();
+        if (item == ItemRegistry.itemCell || item == ItemRegistry.part) {
+            // TiC Tooltips otherwise replaces the storage summary with mining stats on Ctrl.
+            event.setResult(Event.Result.DENY);
+        }
     }
 }

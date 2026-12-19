@@ -9,11 +9,16 @@ import com.circulation.applied_tic.proxy.CommonProxy;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
-import cpw.mods.fml.common.event.FMLPostInitializationEvent;
+import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
-import cpw.mods.fml.common.event.FMLServerStoppingEvent;
+import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 
-@Mod(modid = AppliedTiC.MODID, version = Tags.VERSION, name = "Applied TiC", acceptedMinecraftVersions = "[1.7.10]")
+@Mod(
+    modid = AppliedTiC.MODID,
+    version = Tags.VERSION,
+    name = "Applied TiC",
+    acceptedMinecraftVersions = "[1.7.10]",
+    dependencies = "required-after:TConstruct;required-after:appliedenergistics2")
 public class AppliedTiC {
 
     public static final String MODID = "applied_tic";
@@ -23,9 +28,6 @@ public class AppliedTiC {
         clientSide = "com.circulation.applied_tic.proxy.ClientProxy",
         serverSide = "com.circulation.applied_tic.proxy.CommonProxy")
     public static CommonProxy proxy;
-
-    @Mod.Instance
-    public static AppliedTiC instance;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -38,12 +40,12 @@ public class AppliedTiC {
     }
 
     @Mod.EventHandler
-    public void postInit(FMLPostInitializationEvent event) {
-        proxy.postInit(event);
+    public void loadComplete(FMLLoadCompleteEvent event) {
+        proxy.loadComplete();
     }
 
     @Mod.EventHandler
-    public void serverStoping(FMLServerStoppingEvent event) {
-        StorageHandler.saveAllCells();
+    public void serverStopped(FMLServerStoppedEvent event) {
+        StorageHandler.INSTANCE.close();
     }
 }

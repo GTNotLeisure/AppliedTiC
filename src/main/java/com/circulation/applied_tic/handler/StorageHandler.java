@@ -1,143 +1,140 @@
 package com.circulation.applied_tic.handler;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
+import static com.circulation.applied_tic.storage.CellContents.ID;
 
-import net.minecraft.nbt.CompressedStreamTools;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraftforge.common.DimensionManager;
-import net.minecraftforge.common.util.Constants;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.circulation.applied_tic.AppliedTiC;
+import com.circulation.applied_tic.items.TiCStorageCell;
+import com.circulation.applied_tic.storage.CellContents;
+import com.google.common.collect.MapMaker;
 
-import appeng.api.AEApi;
 import appeng.api.storage.data.IAEItemStack;
-import appeng.api.storage.data.IItemList;
-import appeng.util.item.AEItemStack;
-import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import it.unimi.dsi.fastutil.booleans.BooleanObjectMutablePair;
-import it.unimi.dsi.fastutil.booleans.BooleanObjectPair;
-import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import tconstruct.library.event.ToolCraftedEvent;
 
-@SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
-public final class StorageHandler {
+public class StorageHandler {
 
     public static final StorageHandler INSTANCE = new StorageHandler();
-    private static final Object2ObjectMap<String, BooleanObjectPair<IItemList<IAEItemStack>>> cellItemsManager = new Object2ObjectOpenHashMap<>();
-    private static boolean canSave;
-    private static File cellsFlie;
 
-    private StorageHandler() {
-        FMLCommonHandler.instance()
-            .bus()
-            .register(this);
-    }
+    // Inventories share one snapshot per world and cell. No data waits in memory for the next world save.
+    private final Map<String, CellContents> loaded = new MapMaker().weakValues()
+        .makeMap();
+    private final Map<NBTTagCompound, CellContents> unbound = new MapMaker().weakKeys()
+        .makeMap();
+    private Path directory;
 
-    private static File getCellsFlie() {
-        if (cellsFlie == null) {
-            var path = DimensionManager.getWorld(0)
-                .getSaveHandler()
+    private StorageHandler() {}
+
+    @SubscribeEvent
+    public synchronized void onWorldLoad(WorldEvent.Load event) {
+        if (event.world instanceof WorldServer world && world.provider.dimensionId == 0) {
+            close();
+            directory = world.getSaveHandler()
                 .getWorldDirectory()
                 .toPath()
                 .resolve(AppliedTiC.MODID)
                 .resolve("tic_cells");
-            try {
-                Files.createDirectories(path);
-            } catch (IOException ignored) {
-
-            }
-            cellsFlie = path.toFile();
-        }
-
-        return cellsFlie;
-    }
-
-    public static IItemList<IAEItemStack> loadList(String uuid) {
-        var cellItemsPair = cellItemsManager.get(uuid);
-        if (cellItemsPair == null) {
-            synchronized (cellItemsManager) {
-                if ((cellItemsPair = cellItemsManager.get(uuid)) == null) {
-                    cellItemsManager.put(
-                        uuid,
-                        cellItemsPair = BooleanObjectMutablePair.of(
-                            false,
-                            AEApi.instance()
-                                .storage()
-                                .createPrimitiveItemList()));
-                }
-            }
-        }
-        final var cellItems = cellItemsPair.right();
-
-        if (!saveCell(uuid, cellItemsPair)) {
-            synchronized (cellItemsPair) {
-                cellItems.resetStatus();
-                try {
-                    var data = CompressedStreamTools.read(new File(getCellsFlie(), uuid + ".dat"));
-                    if (data != null) {
-                        var list = data.getTagList("STORES", Constants.NBT.TAG_COMPOUND);
-
-                        for (var i = 0; i < list.tagCount(); i++) {
-                            var tag = list.getCompoundTagAt(i);
-                            cellItems.addStorage(AEItemStack.loadItemStackFromNBT(tag));
-                        }
-                    }
-                } catch (IOException ignored) {
-
-                }
-            }
-        }
-
-        return cellItems;
-    }
-
-    public static void saveList(String uuid) {
-        cellItemsManager.get(uuid)
-            .left(true);
-        canSave = true;
-    }
-
-    private static boolean saveCell(String uuid, BooleanObjectPair<IItemList<IAEItemStack>> pair) {
-        synchronized (pair) {
-            if (pair.leftBoolean()) {
-                pair.left(false);
-                NBTTagCompound store = new NBTTagCompound();
-                NBTTagList itemNbt = new NBTTagList();
-                for (IAEItemStack aeItem : pair.right()) {
-                    NBTTagCompound nbt = new NBTTagCompound();
-                    aeItem.writeToNBT(nbt);
-                    itemNbt.appendTag(nbt);
-                }
-                store.setTag("STORES", itemNbt);
-                try {
-                    CompressedStreamTools.safeWrite(store, new File(getCellsFlie(), uuid + ".dat"));
-                    return true;
-                } catch (IOException ignored) {
-
-                }
-            }
-            return false;
-        }
-    }
-
-    public static void saveAllCells() {
-        synchronized (cellItemsManager) {
-            if (!canSave) return;
-            canSave = false;
-            for (var entry : cellItemsManager.object2ObjectEntrySet()) {
-                saveCell(entry.getKey(), entry.getValue());
-            }
         }
     }
 
     @SubscribeEvent
-    public void onWorldSave(WorldEvent.Save event) {
-        if (event.world.isRemote) return;
-        saveAllCells();
+    public void onCrafted(ToolCraftedEvent event) {
+        if (event.tool != null && event.tool.getItem() instanceof TiCStorageCell && !event.player.worldObj.isRemote) {
+            identify(event.tool);
+        }
+    }
+
+    public synchronized void identify(ItemStack stack) {
+        var tag = stack.getTagCompound();
+        if (tag != null && !tag.hasKey(ID) && !tag.hasKey("uuid") && !hasSummary(tag)) {
+            bind(tag, unbound.remove(tag));
+        }
+    }
+
+    private void bind(NBTTagCompound tag, CellContents contents) {
+        String key = (contents == null ? UUID.randomUUID() : contents.id()).toString();
+        if (contents != null) loaded.put(key, contents);
+        tag.setString(ID, key);
+    }
+
+    private static boolean hasSummary(NBTTagCompound tag) {
+        return tag.hasKey("CellTypes") || tag.getLong("ic") != 0 || tag.getShort("it") != 0;
+    }
+
+    public synchronized CellContents open(NBTTagCompound tag) {
+        if (directory == null || tag == null || tag.hasKey("uuid")) return null;
+        try {
+            if (!tag.hasKey(ID)) {
+                if (hasSummary(tag)) return null;
+                var contents = unbound.get(tag);
+                if (contents == null) {
+                    contents = new CellContents(directory, UUID.randomUUID());
+                    unbound.put(tag, contents);
+                }
+                return contents;
+            }
+            String key = tag.getString(ID);
+            var contents = loaded.get(key);
+            if (contents == null) {
+                var id = UUID.fromString(key);
+                if (!id.toString()
+                    .equals(key)) throw new IOException("Invalid cell identifier");
+                contents = new CellContents(directory, id);
+                loaded.put(key, contents);
+            }
+            if (!contents.initialized() && hasSummary(tag)) throw new IOException("Missing file for cell " + key);
+            return contents;
+        } catch (IOException | RuntimeException e) {
+            AppliedTiC.LOG.error("Unable to load storage cell. Its contents will remain untouched.", e);
+            return null;
+        }
+    }
+
+    public boolean active(NBTTagCompound tag, CellContents contents) {
+        if (contents == null) return false;
+        return tag.hasKey(ID) ? loaded.get(tag.getString(ID)) == contents : unbound.get(tag) == contents;
+    }
+
+    public boolean change(ItemStack stack, CellContents contents, IAEItemStack item, long delta) {
+        var tag = stack.getTagCompound();
+        if (!active(tag, contents)) return false;
+        try {
+            contents.change(stack, item, delta);
+        } catch (IOException | RuntimeException e) {
+            AppliedTiC.LOG.error("Could not commit change to cell {}. Transfer rejected.", contents.id(), e);
+            return false;
+        }
+        if (!tag.hasKey(ID)) {
+            unbound.remove(tag);
+            bind(tag, contents);
+        }
+        sync(tag, contents);
+        return true;
+    }
+
+    public boolean sync(NBTTagCompound tag, CellContents contents) {
+        if (!contents.initialized() || tag.getLong("ic") == contents.count() && tag.hasKey("CellTypes")
+            && tag.getInteger("CellTypes") == contents.types()
+            && !tag.hasKey("it")) return false;
+        tag.setLong("ic", contents.count());
+        // AE2 uses "it" to scan inline entries when checking nested cells. Only the item count is shared.
+        tag.removeTag("it");
+        tag.setInteger("CellTypes", contents.types());
+        return true;
+    }
+
+    public synchronized void close() {
+        loaded.clear();
+        unbound.clear();
+        directory = null;
     }
 }
