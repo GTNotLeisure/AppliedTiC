@@ -1,5 +1,7 @@
 package com.circulation.applied_tic.mixins.tic;
 
+import static org.objectweb.asm.Opcodes.GETSTATIC;
+
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
@@ -34,6 +36,7 @@ public abstract class MixinToolStationGui extends GuiScreen {
         at = @At(
             value = "FIELD",
             target = "Ltconstruct/tools/gui/ToolStationGui;icons:Lnet/minecraft/util/ResourceLocation;",
+            opcode = GETSTATIC,
             remap = false))
     private ResourceLocation appliedTiC$slotIcons(ResourceLocation original) {
         if (selectedButton >= 0 && selectedButton < buttonList.size()

@@ -47,7 +47,8 @@ public record CellStats(long bytes, int types, int bytesPerType, int itemsPerByt
         // to hundreds of millions of durability, so each additional point gives a smaller capacity gain.
         long durability = Math.max(1L, (long) (head.durability() * (double) handle.handleDurability()));
         double root = Math.sqrt(durability);
-        int baseBytes = 512 + (int) Math.round(1152 * root / (root + 24));
+        // AE2 requires the final capacity to be a multiple of eight bytes.
+        int baseBytes = 512 + 8 * (int) Math.round(144 * root / (root + 24));
         long bytes = (long) baseBytes * component.multiplier();
         int levels = Math.max(0, head.harvestLevel()) + Math.max(0, handle.harvestLevel());
         int types = Math.min(MAX_TYPES, 27 + 3 * levels);
@@ -64,7 +65,7 @@ public record CellStats(long bytes, int types, int bytesPerType, int itemsPerByt
 
     public long itemsPerXp() {
         // A full single-type fill earns about as much XP as 127 stacks in an AE2 1k cell.
-        return Math.max(1L, Math.round((double) capacity(1) / (AE_1K_ITEMS / 64)));
+        return Math.max(1L, Math.round(capacity(1) / (AE_1K_ITEMS / 64.0)));
     }
 
     public long usedBytes(long items, long storedTypes) {

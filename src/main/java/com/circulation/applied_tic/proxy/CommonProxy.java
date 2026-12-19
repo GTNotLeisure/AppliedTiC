@@ -16,6 +16,7 @@ import appeng.api.AEApi;
 import appeng.api.config.Upgrades;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 
 public class CommonProxy {
@@ -45,7 +46,7 @@ public class CommonProxy {
         }
     }
 
-    public void loadComplete() {
+    public void loadComplete(FMLLoadCompleteEvent event) {
         // Iguana populates its material restrictions during post-init with an after-all dependency.
         CellRecipes.registerParts();
     }

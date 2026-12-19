@@ -9,8 +9,10 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 
 import com.circulation.applied_tic.AppliedTiC;
+import com.circulation.applied_tic.items.StoragePart;
 import com.circulation.applied_tic.registry.ItemRegistry;
 
+import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -30,8 +32,8 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
-    public void loadComplete() {
-        super.loadComplete();
+    public void loadComplete(FMLLoadCompleteEvent event) {
+        super.loadComplete(event);
         for (int meta = HOUSING; meta <= COMPONENT; meta++) {
             TConstructClientRegistry.addStencilButton(meta + 1, 0, FIRST_STENCIL + meta, AppliedTiC.MODID, ICONS);
         }
@@ -51,8 +53,8 @@ public class ClientProxy extends CommonProxy {
     public void keepCellTooltip(ItemTooltipEvent event) {
         if (event.itemStack == null) return;
         var item = event.itemStack.getItem();
-        if (item == ItemRegistry.itemCell || item == ItemRegistry.part) {
-            // TiC Tooltips otherwise replaces the storage summary with mining stats on Ctrl.
+        if (item == ItemRegistry.itemCell || item instanceof StoragePart) {
+            // Mining stats and Iguana's part replacement hints do not apply to storage parts.
             event.setResult(Event.Result.DENY);
         }
     }

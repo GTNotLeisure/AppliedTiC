@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.function.ObjLongConsumer;
 import java.util.function.Predicate;
 
+import javax.annotation.Nonnull;
+
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -26,6 +28,7 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.tile.inventory.IAEStackInventory;
+import appeng.util.IterationCounter;
 import appeng.util.Platform;
 
 public class TiCCellInventory implements ICellInventory<IAEItemStack> {
@@ -46,12 +49,16 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
     private final long distributionLimit;
 
     public TiCCellInventory(ItemStack stack, ISaveProvider host, ObjLongConsumer<ItemStack> onStored) {
+        if (stack == null || !(stack.getItem() instanceof TiCStorageCell storageCell) || !stack.hasTagCompound()) {
+            throw new IllegalArgumentException("Expected an assembled TiC storage cell");
+        }
         this.onStored = onStored;
         this.stack = stack;
-        this.cell = (TiCStorageCell) stack.getItem();
+        this.cell = storageCell;
         this.host = host;
         tag = stack.getTagCompound();
         stats = CellStats.of(stack);
+        if (stats.bytes() == 0 || tag.hasKey("uuid")) throw new IllegalArgumentException("Invalid TiC storage cell");
         server = Platform.isServer();
         contents = server ? StorageHandler.INSTANCE.open(tag) : null;
         upgrades = cell.getUpgradesInventory(stack);
@@ -79,7 +86,7 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
             : Math.min(
                 itemLimit / partitions,
                 stats.capacity(partitions) / stats.itemsPerByte() / partitions * stats.itemsPerByte());
-        if (contents != null && StorageHandler.INSTANCE.sync(tag, contents)) notifyHost();
+        if (contents != null && contents.sync(tag)) notifyHost();
     }
 
     @Override
@@ -95,11 +102,7 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
     private IAEItemStack insert(IAEItemStack input, Actionable mode) {
         long current = contents.amountOf(input);
         boolean newType = current == 0;
-        if (newType && !canHoldNewItem()) return input;
-
-        long space = remaining(getStoredItemTypes() + (newType ? 1 : 0));
-        if (isDistribution()) space = Math.min(space, Math.max(0, distributionLimit - current));
-        long accepted = Math.min(space, input.getStackSize());
+        long accepted = Math.min(spaceFor(current, isDistribution()), input.getStackSize());
         if (accepted > 0 && mode == Actionable.MODULATE) {
             if (!StorageHandler.INSTANCE.change(stack, contents, input, accepted)) return input;
             changed(accepted);
@@ -155,12 +158,18 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
     @Override
     public IItemList<IAEItemStack> getAvailableItems(IItemList<IAEItemStack> out, int iteration,
         Optional<Predicate<IAEItemStack>> filter) {
-        if (StorageHandler.INSTANCE.active(tag, contents)) contents.collect(out, filter);
+        var predicate = filter.orElse(_ -> true);
+        if (server) {
+            if (StorageHandler.INSTANCE.active(tag, contents)) contents.collect(out, predicate);
+        } else {
+            CellPreview.collect(tag, out, predicate);
+        }
         return out;
     }
 
     @Override
-    public IAEItemStack getAvailableItem(IAEItemStack request, int iteration) {
+    public IAEItemStack getAvailableItem(@Nonnull IAEItemStack request, int iteration) {
+        if (!server) return ICellInventory.super.getAvailableItem(request, iteration);
         if (!StorageHandler.INSTANCE.active(tag, contents)) return null;
         long amount = contents.amountOf(request);
         return amount > 0 ? request.empty()
@@ -168,6 +177,7 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
     }
 
     @Override
+    @Nonnull
     public IAEStackType<IAEItemStack> getStackType() {
         return ITEM_STACK_TYPE;
     }
@@ -259,26 +269,46 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
 
     @Override
     public boolean canHoldNewItem() {
-        return (!server || StorageHandler.INSTANCE.active(tag, contents)) && getStoredItemTypes() < typeLimit
-            && remaining(getStoredItemTypes() + 1) > 0
-            && (!isDistribution() || distributionLimit > 0);
+        return (!server || StorageHandler.INSTANCE.active(tag, contents)) && spaceFor(0, isDistribution()) > 0;
     }
 
-    private long remaining(long types) {
-        return Math.max(0, Math.min(itemLimit, stats.capacity(types)) - getStoredItemCount());
+    private long spaceFor(long current, boolean distribute) {
+        long types = getStoredItemTypes();
+        if (current == 0) {
+            if (types >= typeLimit) return 0;
+            types++;
+        }
+        long space = Math.min(itemLimit, stats.capacity(types)) - getStoredItemCount();
+        return Math.max(0, distribute ? Math.min(space, distributionLimit - current) : space);
     }
 
     @Override
     public long getRemainingItemCount() {
-        return remaining(getStoredItemTypes());
+        if (server && !StorageHandler.INSTANCE.active(tag, contents)) return 0;
+        long types = getStoredItemTypes();
+        long count = getStoredItemCount();
+        long space = Math.max(0, Math.min(itemLimit, stats.capacity(types)) - count);
+        if (!isDistribution() || space == 0) return space;
+        if (distributionLimit == 0) return 0;
+
+        // A newly installed card can leave some slots above their share. Those slots cannot absorb more.
+        long available = server ? contents.remainingInSlots(distributionLimit)
+            : CellPreview.remainingInSlots(tag, distributionLimit);
+        while (available < space && types < typeLimit) {
+            long withIndex = stats.capacity(++types) - count;
+            if (withIndex <= available) break;
+            available = Math.min(available + distributionLimit, withIndex);
+        }
+        return Math.min(space, available);
     }
 
     @Override
     public long getRemainingItemsCountDist(IAEItemStack item) {
-        long current = item == null || contents == null ? 0 : contents.amountOf(item);
-        if (current == 0 && !canHoldNewItem()) return 0;
-        long total = remaining(getStoredItemTypes() + (current == 0 ? 1 : 0));
-        return Math.min(total, Math.max(0, distributionLimit - current));
+        if (server && !StorageHandler.INSTANCE.active(tag, contents)) return 0;
+        if (item == null) return spaceFor(0, true);
+        if (server) return spaceFor(contents.amountOf(item), true);
+        var stored = getAvailableItem(item, IterationCounter.fetchNewId());
+        return spaceFor(stored == null ? 0 : stored.getStackSize(), true);
     }
 
     @Override
@@ -289,7 +319,7 @@ public class TiCCellInventory implements ICellInventory<IAEItemStack> {
     @Override
     public int getStatusForCell() {
         if (server && !StorageHandler.INSTANCE.active(tag, contents)) return 4;
-        if (getStoredItemCount() == 0) return 1;
+        if (getStoredItemCount() == 0) return canHoldNewItem() ? 1 : 4;
         if (canHoldNewItem()) return 2;
         return getRemainingItemCount() > 0 ? 3 : 4;
     }

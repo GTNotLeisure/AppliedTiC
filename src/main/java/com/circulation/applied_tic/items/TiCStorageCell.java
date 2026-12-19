@@ -38,9 +38,26 @@ public class TiCStorageCell extends ToolCore implements IStorageCell, ICellRestr
 
     private static final String TYPE_LIMIT = "cellRestrictionTypes";
     private static final String ITEM_LIMIT = "cellRestrictionAmount";
+    private static final CellRestrictionData NO_LIMITS = new CellRestrictionData((byte) 0, 0);
 
     public TiCStorageCell() {
         super(0);
+        setMaxDamage(0);
+    }
+
+    @Override
+    public int getMaxDamage(ItemStack stack) {
+        return 0;
+    }
+
+    @Override
+    public int getDamage(ItemStack stack) {
+        return 0;
+    }
+
+    @Override
+    public void setDamage(ItemStack stack, int damage) {
+        // Storage cells have no tool wear or energy-based damage bar.
     }
 
     @Override
@@ -60,7 +77,7 @@ public class TiCStorageCell extends ToolCore implements IStorageCell, ICellRestr
 
     @Override
     public void onUpdate(ItemStack stack, World world, Entity entity, int slot, boolean held) {
-        if (!world.isRemote && entity instanceof EntityPlayer) StorageHandler.INSTANCE.identify(stack);
+        if (!world.isRemote && entity instanceof EntityPlayer) StorageHandler.INSTANCE.refresh(stack);
     }
 
     @Override
@@ -81,7 +98,7 @@ public class TiCStorageCell extends ToolCore implements IStorageCell, ICellRestr
 
     @Override
     public boolean onLeftClickEntity(ItemStack stack, EntityPlayer player, Entity entity) {
-        return false;
+        return true;
     }
 
     @Override
@@ -279,6 +296,7 @@ public class TiCStorageCell extends ToolCore implements IStorageCell, ICellRestr
     }
 
     private CellRestrictionData limits(ItemStack stack, int types, long amount) {
+        if (types <= 0 && amount <= 0) return NO_LIMITS;
         var stats = CellStats.of(stack);
         int limit = Math.clamp(types, 0, stats.types());
         long capacity = stats.capacity(limit == 0 ? stats.types() : limit);

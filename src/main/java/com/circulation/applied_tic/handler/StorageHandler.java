@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -15,6 +16,7 @@ import net.minecraftforge.event.world.WorldEvent;
 import com.circulation.applied_tic.AppliedTiC;
 import com.circulation.applied_tic.items.TiCStorageCell;
 import com.circulation.applied_tic.storage.CellContents;
+import com.circulation.applied_tic.storage.CellPreview;
 import com.google.common.collect.MapMaker;
 
 import appeng.api.storage.data.IAEItemStack;
@@ -30,19 +32,22 @@ public class StorageHandler {
         .makeMap();
     private final Map<NBTTagCompound, CellContents> unbound = new MapMaker().weakKeys()
         .makeMap();
+    private final Map<NBTTagCompound, Boolean> checked = new MapMaker().weakKeys()
+        .makeMap();
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private Path directory;
 
     private StorageHandler() {}
 
     @SubscribeEvent
-    public synchronized void onWorldLoad(WorldEvent.Load event) {
+    public void onWorldLoad(WorldEvent.Load event) {
         if (event.world instanceof WorldServer world && world.provider.dimensionId == 0) {
-            close();
-            directory = world.getSaveHandler()
-                .getWorldDirectory()
-                .toPath()
-                .resolve(AppliedTiC.MODID)
-                .resolve("tic_cells");
+            switchWorld(
+                world.getSaveHandler()
+                    .getWorldDirectory()
+                    .toPath()
+                    .resolve(AppliedTiC.MODID)
+                    .resolve("tic_cells"));
         }
     }
 
@@ -53,6 +58,18 @@ public class StorageHandler {
             && !event.player.worldObj.isRemote) {
             identify(event.tool);
         }
+    }
+
+    public void refresh(ItemStack stack) {
+        var tag = stack.getTagCompound();
+        if (tag == null || tag.hasKey("uuid") || checked.containsKey(tag)) return;
+        checked.put(tag, Boolean.TRUE);
+        if (!tag.hasKey(ID)) {
+            identify(stack);
+            return;
+        }
+        var contents = open(tag);
+        if (contents != null) contents.sync(tag);
     }
 
     public synchronized void identify(ItemStack stack) {
@@ -69,7 +86,10 @@ public class StorageHandler {
     }
 
     private static boolean hasSummary(NBTTagCompound tag) {
-        return tag.hasKey("CellTypes") || tag.getLong("ic") != 0 || tag.getShort("it") != 0;
+        return tag.hasKey("CellTypes") || tag.getLong("ic") != 0
+            || tag.getShort("it") != 0
+            || tag.hasKey(CellPreview.ENTRIES)
+            || tag.hasKey(CellPreview.REVISION);
     }
 
     public synchronized CellContents open(NBTTagCompound tag) {
@@ -102,11 +122,22 @@ public class StorageHandler {
     }
 
     public boolean active(NBTTagCompound tag, CellContents contents) {
-        if (contents == null) return false;
+        if (tag == null || contents == null) return false;
         return tag.hasKey(ID) ? loaded.get(tag.getString(ID)) == contents : unbound.get(tag) == contents;
     }
 
     public boolean change(ItemStack stack, CellContents contents, IAEItemStack item, long delta) {
+        // Different cells can commit concurrently. A world switch must also wait for first-time binding.
+        var lock = lifecycle.readLock();
+        lock.lock();
+        try {
+            return commit(stack, contents, item, delta);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean commit(ItemStack stack, CellContents contents, IAEItemStack item, long delta) {
         var tag = stack.getTagCompound();
         if (!active(tag, contents)) return false;
         try {
@@ -116,27 +147,30 @@ public class StorageHandler {
             return false;
         }
         if (!tag.hasKey(ID)) {
-            unbound.remove(tag);
-            bind(tag, contents);
+            synchronized (this) {
+                if (unbound.remove(tag, contents)) bind(tag, contents);
+            }
         }
-        sync(tag, contents);
+        contents.sync(tag);
         return true;
     }
 
-    public boolean sync(NBTTagCompound tag, CellContents contents) {
-        if (!contents.initialized() || tag.getLong("ic") == contents.count() && tag.hasKey("CellTypes")
-            && tag.getInteger("CellTypes") == contents.types()
-            && !tag.hasKey("it")) return false;
-        tag.setLong("ic", contents.count());
-        // AE2 uses "it" to scan inline entries when checking nested cells. Only the item count is shared.
-        tag.removeTag("it");
-        tag.setInteger("CellTypes", contents.types());
-        return true;
+    public void close() {
+        switchWorld(null);
     }
 
-    public synchronized void close() {
-        loaded.clear();
-        unbound.clear();
-        directory = null;
+    private void switchWorld(Path next) {
+        var lock = lifecycle.writeLock();
+        lock.lock();
+        try {
+            synchronized (this) {
+                checked.clear();
+                loaded.clear();
+                unbound.clear();
+                directory = next;
+            }
+        } finally {
+            lock.unlock();
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.circulation.applied_tic.mixins.tic;
 
+import static org.objectweb.asm.Opcodes.GETSTATIC;
+
 import net.minecraft.util.ResourceLocation;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +29,7 @@ public abstract class MixinGuiButtonStencil {
         at = @At(
             value = "FIELD",
             target = "Ltconstruct/tools/gui/GuiButtonStencil;background:Lnet/minecraft/util/ResourceLocation;",
+            opcode = GETSTATIC,
             remap = false))
     private ResourceLocation appliedTiC$stencilTexture(ResourceLocation original) {
         if (appliedTiC$texture == null) appliedTiC$texture = new ResourceLocation(element.domain, element.texture);

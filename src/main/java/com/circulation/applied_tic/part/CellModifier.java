@@ -2,6 +2,7 @@ package com.circulation.applied_tic.part;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumChatFormatting;
 
 import com.circulation.applied_tic.items.TiCStorageCell;
 
@@ -13,9 +14,9 @@ import tconstruct.library.modifier.ItemModifier;
 
 public class CellModifier extends ItemModifier {
 
-    public static final Upgrade INDEXING = new Upgrade("CellIndexing", 2);
-    public static final Upgrade COMPRESSION = new Upgrade("CellCompression", 2);
-    public static final Upgrade EFFICIENCY = new Upgrade("CellEfficiency", 2);
+    public static final Upgrade INDEXING = new Upgrade("CellIndexing", 2, EnumChatFormatting.AQUA.toString());
+    public static final Upgrade COMPRESSION = new Upgrade("CellCompression", 2, EnumChatFormatting.GREEN.toString());
+    public static final Upgrade EFFICIENCY = new Upgrade("CellEfficiency", 2, EnumChatFormatting.YELLOW.toString());
 
     private final Upgrade upgrade;
 
@@ -37,9 +38,10 @@ public class CellModifier extends ItemModifier {
 
     @Override
     protected boolean canModify(ItemStack stack, ItemStack[] recipe) {
-        return stack.getItem() instanceof TiCStorageCell && stack.hasTagCompound()
+        return stack.getItem() instanceof TiCStorageCell cell && stack.hasTagCompound()
             && super.canModify(stack, recipe)
-            && upgrade.level(getModifierTag(stack)) < upgrade.limit();
+            && upgrade.level(getModifierTag(stack)) < upgrade.limit()
+            && cell.isStorageCell(stack);
     }
 
     @Override
@@ -50,11 +52,28 @@ public class CellModifier extends ItemModifier {
     @Override
     public void modify(ItemStack[] recipe, ItemStack input) {
         var tag = getModifierTag(input);
-        tag.setInteger(key, upgrade.level(tag) + 1);
+        int next = upgrade.level(tag) + 1;
+        tag.setInteger(key, next);
         tag.setInteger("Modifiers", tag.getInteger("Modifiers") - 1);
+        updateModifierTip(tag, upgrade.color() + upgrade.key() + " (" + next + "/" + upgrade.limit() + ")");
     }
 
-    public record Upgrade(String key, int limit) {
+    private void updateModifierTip(NBTTagCompound tag, String tip) {
+        String prefix = upgrade.color() + upgrade.key();
+        int tipNum = 1;
+        while (tag.hasKey("Tooltip" + tipNum)) {
+            String modTip = tag.getString("ModifierTip" + tipNum);
+            if (modTip.startsWith(prefix)) {
+                tag.setString("ModifierTip" + tipNum, tip);
+                return;
+            }
+            tipNum++;
+        }
+        tag.setString("Tooltip" + tipNum, "");
+        tag.setString("ModifierTip" + tipNum, tip);
+    }
+
+    public record Upgrade(String key, int limit, String color) {
 
         public int level(NBTTagCompound tag) {
             return Math.clamp(tag.getInteger(key), 0, limit);

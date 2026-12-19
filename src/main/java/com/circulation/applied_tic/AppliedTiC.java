@@ -41,7 +41,7 @@ public class AppliedTiC {
 
     @Mod.EventHandler
     public void loadComplete(FMLLoadCompleteEvent event) {
-        proxy.loadComplete();
+        proxy.loadComplete(event);
     }
 
     @Mod.EventHandler

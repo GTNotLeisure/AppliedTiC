@@ -29,7 +29,9 @@ public class IguanaExperience implements ObjLongConsumer<ItemStack> {
     public void accept(ItemStack stack, long inserted) {
         if (inserted <= 0 || !Config.toolLeveling || !Config.allowFakePlayerLeveling) return;
         var tag = CellStats.toolTag(stack);
-        if (!LevelingLogic.hasXp(tag) || !LevelingLogic.hasLevel(tag) || LevelingLogic.isMaxLevel(tag)) return;
+        if (!LevelingLogic.hasXp(tag) || LevelingLogic.getLevel(tag) < 1
+            || LevelingLogic.getXp(tag) < 0
+            || LevelingLogic.isMaxLevel(tag)) return;
 
         var world = DimensionManager.getWorld(0);
         if (world == null) return;
@@ -59,7 +61,10 @@ public class IguanaExperience implements ObjLongConsumer<ItemStack> {
 
         // Iguana resets XP on level-up. Preserve the rest of a bulk insert for the next level.
         while (xp > 0 && !LevelingLogic.isMaxLevel(tag)) {
-            long needed = Math.max(1, LevelingLogic.getRequiredXp(stack, tag) - LevelingLogic.getXp(tag));
+            int required = LevelingLogic.getRequiredXp(stack, tag);
+            long needed = required - LevelingLogic.getXp(tag);
+            // Iguana replaces a flagged tool in place on level-up. Preserve the storage host instead.
+            if (needed <= 0 || 2L * tag.getInteger("CheatyXP") >= required) return;
             long award = Math.min(needed, xp);
             LevelingLogic.addXP(stack, actor, award);
             xp -= award;

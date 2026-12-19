@@ -25,13 +25,11 @@ public class CellFile {
     private static final int MAX_BYTES = 64 * 1024 * 1024;
 
     private final Path path;
-    private final Path temporary;
     private final CRC32 checksum = new CRC32();
     private ByteBuffer image;
 
     public CellFile(Path path) {
         this.path = path;
-        temporary = path.resolveSibling(path.getFileName() + "." + UUID.randomUUID() + ".tmp");
     }
 
     public NBTTagCompound read() throws IOException {
@@ -55,6 +53,10 @@ public class CellFile {
             if (in.available() != 0) throw new IOException("Unexpected trailing cell data");
             return definitions;
         }
+    }
+
+    public int revision() {
+        return image == null ? 0 : image.getInt(image.capacity() - Integer.BYTES);
     }
 
     public long amount(int slot) {
@@ -86,6 +88,7 @@ public class CellFile {
         var next = definitions == null ? image : encode(definitions);
         int offset = Integer.BYTES + slot * Long.BYTES;
         long previous = next.getLong(offset);
+        int previousCrc = revision();
         next.putLong(offset, amount);
         next.putInt(next.capacity() - Integer.BYTES, crc(next));
         next.rewind();
@@ -94,17 +97,21 @@ public class CellFile {
             image = next;
         } catch (IOException | RuntimeException e) {
             next.putLong(offset, previous);
+            next.putInt(next.capacity() - Integer.BYTES, previousCrc);
             throw e;
         }
     }
 
     private void replace(ByteBuffer data) throws IOException {
         if (image == null) Files.createDirectories(path.getParent());
+        var temporary = path.resolveSibling(path.getFileName() + "." + UUID.randomUUID() + ".tmp");
         var writer = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         try {
-            try (var channel = writer) {
-                while (data.hasRemaining()) channel.write(data);
-                channel.force(true);
+            try (writer) {
+                while (data.hasRemaining()) {
+                    if (writer.write(data) == 0) throw new IOException("Cell file write made no progress");
+                }
+                writer.force(true);
             }
             Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException e) {
